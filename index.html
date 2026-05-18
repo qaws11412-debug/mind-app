@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>마음 - QR 동기화</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap');
+        body { font-family: 'Noto Sans KR', system-ui, sans-serif; }
+        .task-item { transition: all 0.3s; }
+        .done { text-decoration: line-through; opacity: 0.6; }
+        .nav-active { border-bottom: 3px solid #3b82f6; color: #3b82f6; }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen pb-24">
+
+<header class="bg-white shadow-sm sticky top-0 z-50">
+    <div class="max-w-lg mx-auto px-4 py-4 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+            <i class="fa-solid fa-heart text-rose-500 text-2xl"></i>
+            <h1 class="text-2xl font-bold">마음</h1>
+        </div>
+        <div class="flex gap-2">
+            <button onclick="showTab(0)" id="tab0" class="nav-active px-4 py-2 text-sm">오늘</button>
+            <button onclick="showTab(1)" id="tab1" class="px-4 py-2 text-sm text-gray-500">전체</button>
+            <button onclick="showTab(2)" id="tab2" class="px-4 py-2 text-sm text-gray-500">결심</button>
+        </div>
+    </div>
+</header>
+
+<div class="max-w-lg mx-auto px-4">
+    <!-- 오늘 -->
+    <div id="tab-content-0">
+        <div class="mt-6">
+            <h2 class="text-lg font-semibold mb-3">오늘 할 일 <span id="today-count" class="text-xs bg-blue-100 text-blue-600 px-3 py-1 rounded-full">0개</span></h2>
+            <div id="today-list" class="space-y-3"></div>
+        </div>
+    </div>
+
+    <!-- 전체 -->
+    <div id="tab-content-1" class="hidden">
+        <div class="bg-white rounded-3xl p-5 shadow mb-6">
+            <input id="task-input" type="text" class="w-full text-lg outline-none mb-4" placeholder="새로운 할 일...">
+            <div class="flex gap-3">
+                <input id="due-date" type="date" class="border rounded-2xl px-4 py-3 flex-1">
+                <select id="priority" class="border rounded-2xl px-4 py-3">
+                    <option value="1">보통</option>
+                    <option value="2">중요</option>
+                    <option value="3">매우 중요</option>
+                </select>
+                <button onclick="addTask()" class="bg-blue-600 text-white px-8 rounded-2xl">추가</button>
+            </div>
+        </div>
+        <div id="task-list" class="space-y-3"></div>
+    </div>
+
+    <!-- 결심 -->
+    <div id="tab-content-2" class="hidden">
+        <div class="bg-white rounded-3xl p-6 shadow">
+            <h2 class="font-semibold mb-5 flex items-center gap-2"><i class="fa-solid fa-flag text-amber-500"></i> 나의 결심</h2>
+            <div id="resolution-list" class="space-y-4"></div>
+            <div class="mt-8">
+                <input id="res-input" type="text" class="w-full outline-none text-lg" placeholder="새로운 결심...">
+                <button onclick="addResolution()" class="mt-4 w-full bg-gradient-to-r from-amber-500 to-orange-500 text-white py-4 rounded-2xl">결심 등록</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 동기화 버튼 -->
+<div class="fixed bottom-20 left-0 right-0 max-w-lg mx-auto px-4">
+    <div class="bg-white rounded-3xl shadow p-4 flex gap-3">
+        <button onclick="exportData()" class="flex-1 bg-blue-600 text-white py-4 rounded-2xl font-medium">
+            <i class="fa-solid fa-qrcode"></i> QR 내보내기
+        </button>
+        <button onclick="showImport()" class="flex-1 bg-gray-800 text-white py-4 rounded-2xl font-medium">
+            <i class="fa-solid fa-download"></i> QR 가져오기
+        </button>
+    </div>
+</div>
+
+<!-- QR 모달 -->
+<div id="qr-modal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[100]">
+    <div class="bg-white rounded-3xl p-8 max-w-xs w-full text-center">
+        <div id="qrcode" class="mx-auto mb-6"></div>
+        <p class="text-sm text-gray-600">다른 기기에서 QR 찍으세요</p>
+        <button onclick="hideQR()" class="mt-6 w-full py-4 bg-gray-100 rounded-2xl">닫기</button>
+    </div>
+</div>
+
+<nav class="fixed bottom-0 left-0 right-0 bg-white border-t max-w-lg mx-auto">
+    <div class="grid grid-cols-3 py-3 text-center">
+        <button onclick="showTab(0)" class="flex flex-col items-center text-blue-600"><i class="fa-solid fa-calendar-day text-2xl"></i><span class="text-xs">오늘</span></button>
+        <button onclick="showTab(1)" class="flex flex-col items-center text-gray-500"><i class="fa-solid fa-list-check text-2xl"></i><span class="text-xs">투두</span></button>
+        <button onclick="showTab(2)" class="flex flex-col items-center text-gray-500"><i class="fa-solid fa-flag text-2xl"></i><span class="text-xs">결심</span></button>
+    </div>
+</nav>
+
+<script>
+    let tasks = JSON.parse(localStorage.getItem('mind_tasks')) || [];
+    let resolutions = JSON.parse(localStorage.getItem('mind_resolutions')) || [];
+    let currentFilter = 'all';
+
+    function saveData() {
+        localStorage.setItem('mind_tasks', JSON.stringify(tasks));
+        localStorage.setItem('mind_resolutions', JSON.stringify(resolutions));
+    }
+
+    function addTask() {
+        const input = document.getElementById('task-input');
+        if (!input.value.trim()) return;
+        tasks.push({
+            id: Date.now(),
+            text: input.value.trim(),
+            done: false,
+            due: document.getElementById('due-date').value || null,
+            priority: parseInt(document.getElementById('priority').value),
+            created: new Date().toISOString()
+        });
+        input.value = '';
+        saveData();
+        renderAll();
+    }
+
+    function toggleDone(id) {
+        tasks = tasks.map(t => t.id === id ? {...t, done: !t.done} : t);
+        saveData();
+        renderAll();
+    }
+
+    function deleteTask(id) {
+        if (confirm('삭제할까요?')) {
+            tasks = tasks.filter(t => t.id !== id);
+            saveData();
+            renderAll();
+        }
+    }
+
+    function addResolution() {
+        const input = document.getElementById('res-input');
+        if (!input.value.trim()) return;
+        resolutions.push({id: Date.now(), text: input.value.trim(), streak: 0, lastDone: null});
+        input.value = '';
+        saveData();
+        renderResolutions();
+    }
+
+    function completeResolution(id) {
+        resolutions = resolutions.map(r => {
+            if (r.id === id) {
+                const today = new Date().toISOString().split('T')[0];
+                if (r.lastDone === today) return r;
+                return {...r, streak: r.streak + 1, lastDone: today};
+            }
+            return r;
+        });
+        saveData();
+        renderResolutions();
+    }
+
+    function renderToday() {
+        const today = new Date().toISOString().split('T')[0];
+        const todayTasks = tasks.filter(t => !t.done && t.due === today);
+        document.getElementById('today-count').textContent = todayTasks.length + '개';
+        const container = document.getElementById('today-list');
+        container.innerHTML = '';
+        if (todayTasks.length === 0) {
+            container.innerHTML = `<div class="bg-white rounded-3xl p-10 text-center text-gray-400">오늘 할 일 없음 ✨</div>`;
+            return;
+        }
+        todayTasks.forEach(task => {
+            const div = document.createElement('div');
+            div.className = 'bg-white rounded-2xl p-4 shadow flex items-center gap-4';
+            div.innerHTML = `<input type="checkbox" ${task.done ? 'checked' : ''} onchange="toggleDone(${task.id})" class="w-6 h-6 accent-blue-600"><div class="flex-1">${task.text}</div>`;
+            container.appendChild(div);
+        });
+    }
+
+    function renderTasks() {
+        const container = document.getElementById('task-list');
+        container.innerHTML = '';
+        tasks.forEach(task => {
+            const div = document.createElement('div');
+            div.className = `task-item bg-white rounded-2xl p-4 shadow flex gap-4 items-start`;
+            div.innerHTML = `
+                <input type="checkbox" ${task.done ? 'checked' : ''} onchange="toggleDone(${task.id})" class="mt-1 w-6 h-6 accent-blue-600">
+                <div class="flex-1">
+                    <p class="${task.done ? 'done' : ''}">${task.text}</p>
+                    ${task.due ? `<p class="text-xs text-gray-500">${new Date(task.due).toLocaleDateString('ko-KR')}</p>` : ''}
+                </div>
+                <button onclick="deleteTask(${task.id})" class="text-gray-400"><i class="fa-solid fa-trash"></i></button>
+            `;
+            container.appendChild(div);
+        });
+    }
+
+    function renderResolutions() {
+        const container = document.getElementById('resolution-list');
+        container.innerHTML = '';
+        resolutions.forEach(r => {
+            const div = document.createElement('div');
+            div.className = 'flex justify-between bg-gray-50 rounded-2xl p-5';
+            div.innerHTML = `
+                <div>
+                    <p>${r.text}</p>
+                    <p class="text-emerald-600 text-sm">${r.streak}일 연속 🔥</p>
+                </div>
+                <button onclick="completeResolution(${r.id})" class="w-12 h-12 bg-white border-2 border-emerald-500 rounded-2xl text-3xl">✓</button>
+            `;
+            container.appendChild(div);
+        });
+    }
+
+    function renderAll() {
+        renderToday();
+        renderTasks();
+        renderResolutions();
+    }
+
+    function showTab(n) {
+        for (let i = 0; i < 3; i++) {
+            document.getElementById(`tab-content-${i}`).classList.toggle('hidden', i !== n);
+            document.getElementById(`tab${i}`).classList.toggle('nav-active', i === n);
+        }
+    }
+
+    function exportData() {
+        const data = {tasks, resolutions, exportedAt: new Date().toISOString()};
+        const jsonStr = JSON.stringify(data);
+        document.getElementById('qr-modal').classList.remove('hidden');
+        document.getElementById('qrcode').innerHTML = '';
+        new QRCode(document.getElementById('qrcode'), {text: jsonStr, width: 256, height: 256});
+    }
+
+    function hideQR() {
+        document.getElementById('qr-modal').classList.add('hidden');
+    }
+
+    function showImport() {
+        const code = prompt('QR에서 복사한 JSON 붙여넣기:');
+        if (!code) return;
+        try {
+            const data = JSON.parse(code);
+            if (data.tasks) tasks = data.tasks;
+            if (data.resolutions) resolutions = data.resolutions;
+            saveData();
+            alert('✅ 불러오기 완료!');
+            renderAll();
+        } catch(e) { alert('잘못된 데이터입니다.'); }
+    }
+
+    window.onload = () => {
+        renderAll();
+        showTab(0);
+        document.getElementById('task-input').addEventListener('keypress', e => { if (e.key === 'Enter') addTask(); });
+        document.getElementById('res-input').addEventListener('keypress', e => { if (e.key === 'Enter') addResolution(); });
+    };
+</script>
+</body>
+</html>
